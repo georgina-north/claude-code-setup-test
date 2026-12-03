@@ -4,7 +4,7 @@ This file provides guidance to coding agents working with code in this repositor
 
 ## Project
 
-`tasks` is a small command-line task list (`add "<text>"`, `list`, `done <id>`). It stores tasks in a JSON file. It uses only the Python standard library, so don't add runtime dependencies. The project targets Python 3.12+; the local `.venv` happens to run Python 3.15 because 3.12 isn't installed on this machine, so avoid features newer than 3.12.
+`tasks` is a small command-line task list (`add "<text>" [--due YYYY-MM-DD]`, `list`, `done <id>`, `overdue`). It stores tasks in a JSON file. It uses only the Python standard library, so don't add runtime dependencies. The project targets Python 3.12+; the local `.venv` happens to run Python 3.15 because 3.12 isn't installed on this machine, so avoid features newer than 3.12.
 
 ## Commands
 
@@ -24,8 +24,8 @@ If `pyproject.toml` changes, reinstall with `.venv/bin/pip install -e ".[dev]"`.
 
 The code lives in `src/tasks/` (src layout) and is split into two layers:
 
-- `store.py` handles data only and has no argparse or printing. Each public function (`add`, `complete`) takes the file path, loads the whole file, changes it and saves it again. There is no in-memory state between calls. `save` writes to a temp file in the same folder and swaps it in with `os.replace`, so a crash mid-write can't corrupt `tasks.json`. Ids are `max(existing) + 1` and are never reused. `complete` raises `KeyError` for an unknown id.
-- `cli.py` is a thin argparse layer. `main(argv=None) -> int` returns the exit code instead of calling `sys.exit`: 0 for success, 1 for an unknown id, 2 for bad arguments (argparse's default). `__main__.py` and the `tasks` console script in `pyproject.toml` both go through `main`.
+- `store.py` handles data only and has no argparse or printing. Each public function (`add`, `complete`) takes the file path, loads the whole file, changes it and saves it again. There is no in-memory state between calls. `save` writes to a temp file in the same folder and swaps it in with `os.replace`, so a crash mid-write can't corrupt `tasks.json`. Ids are `max(existing) + 1` and are never reused. `complete` raises `KeyError` for an unknown id. `Task.due` is optional: the `due` key is written only when a task has one, so files from before due dates still load (and undated files stay readable by older versions). `load` raises `ValueError` for a `due` that isn't a strict `YYYY-MM-DD` date (`parse_due`). `overdue(path, today)` takes `today` as a parameter so tests stay deterministic; a task due today is not overdue.
+- `cli.py` is a thin argparse layer. `main(argv=None) -> int` returns the exit code instead of calling `sys.exit`: 0 for success, 1 for an unknown id or invalid data in the tasks file (a `ValueError` from `store`), 2 for bad arguments (argparse's default). `__main__.py` and the `tasks` console script in `pyproject.toml` both go through `main`.
 
 The tasks file defaults to `./tasks.json` in the current directory. You can override it with `--file PATH` or the `TASKS_FILE` environment variable. `build_parser()` reads `TASKS_FILE` each time it is called, so tests can set it with `monkeypatch`.
 

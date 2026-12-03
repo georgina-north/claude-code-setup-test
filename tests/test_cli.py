@@ -1,3 +1,5 @@
+import pytest
+
 from tasks.cli import main
 
 
@@ -28,3 +30,43 @@ def test_tasks_file_env_var(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("TASKS_FILE", str(path))
     assert main(["add", "hello"]) == 0
     assert path.exists()
+
+
+def test_add_with_due_shows_in_list(tmp_path, capsys):
+    assert run(tmp_path, "add", "pay rent", "--due", "2000-01-01") == 0
+    assert capsys.readouterr().out == "Added task 1: pay rent (due 2000-01-01)\n"
+    assert run(tmp_path, "list") == 0
+    assert capsys.readouterr().out == "[ ] 1  pay rent (due 2000-01-01)\n"
+
+
+def test_overdue_command(tmp_path, capsys):
+    run(tmp_path, "add", "late", "--due", "2000-01-01")
+    run(tmp_path, "add", "later", "--due", "2999-01-01")
+    run(tmp_path, "add", "whenever")
+    capsys.readouterr()
+
+    assert run(tmp_path, "overdue") == 0
+    assert capsys.readouterr().out == "[ ] 1  late (due 2000-01-01)\n"
+
+    run(tmp_path, "done", "1")
+    capsys.readouterr()
+    assert run(tmp_path, "overdue") == 0
+    assert capsys.readouterr().out == "No overdue tasks.\n"
+
+
+@pytest.mark.parametrize("bad", ["2026-13-01", "20261203", "2026-1-3", "nope"])
+def test_add_invalid_due_exits_2(tmp_path, capsys, bad):
+    with pytest.raises(SystemExit) as exc:
+        run(tmp_path, "add", "x", "--due", bad)
+    assert exc.value.code == 2
+    assert "YYYY-MM-DD" in capsys.readouterr().err
+    assert not (tmp_path / "tasks.json").exists()
+
+
+def test_invalid_due_in_file_reports_error(tmp_path, capsys):
+    (tmp_path / "tasks.json").write_text(
+        '[{"id": 3, "text": "x", "done": false, "due": "soon"}]'
+    )
+    assert run(tmp_path, "list") == 1
+    err = capsys.readouterr().err
+    assert "task 3 has invalid due date 'soon'" in err
