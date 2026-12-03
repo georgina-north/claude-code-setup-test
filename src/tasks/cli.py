@@ -86,7 +86,7 @@ def _run(args: argparse.Namespace) -> int:
         try:
             task = store.complete(args.file, args.id)
         except KeyError:
-            print(f"error: no task with id {args.id}", file=sys.stderr)
+            print(f"No task with id {args.id}", file=sys.stderr)
             return 1
         print(f"Completed task {task.id}: {task.text}")
         return 0
