@@ -11,8 +11,8 @@ This file provides guidance to coding agents working with code in this repositor
 The project is installed in editable mode, with its `[dev]` extras, in `.venv/`. Call the tools through `.venv/bin/` (or activate the venv first):
 
 ```sh
-.venv/bin/pytest                                   # all tests
-.venv/bin/pytest tests/test_cli.py::test_done_unknown_id   # one test
+.venv/bin/python -m pytest                         # all tests
+.venv/bin/python -m pytest tests/test_cli.py::test_done_unknown_id   # one test
 .venv/bin/ruff check .                             # lint
 .venv/bin/ruff format .                            # format
 .venv/bin/tasks list                               # run the CLI (or: .venv/bin/python -m tasks)
