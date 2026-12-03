@@ -21,8 +21,16 @@ def test_add_list_done_flow(tmp_path, capsys):
 
 
 def test_done_unknown_id(tmp_path, capsys):
-    assert run(tmp_path, "done", "5") == 1
-    assert "no task with id 5" in capsys.readouterr().err
+    assert run(tmp_path, "done", "999") == 1
+    assert capsys.readouterr().err == "No task with id 999\n"
+
+
+def test_done_unknown_id_with_existing_tasks(tmp_path, capsys):
+    run(tmp_path, "add", "buy milk")
+    capsys.readouterr()
+    assert run(tmp_path, "done", "999") == 1
+    out, err = capsys.readouterr()
+    assert (out, err) == ("", "No task with id 999\n")
 
 
 def test_tasks_file_env_var(tmp_path, monkeypatch, capsys):
