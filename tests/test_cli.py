@@ -70,3 +70,11 @@ def test_invalid_due_in_file_reports_error(tmp_path, capsys):
     assert run(tmp_path, "list") == 1
     err = capsys.readouterr().err
     assert "task 3 has invalid due date 'soon'" in err
+
+
+@pytest.mark.parametrize("content", ["null", '[{"text": "no id"}]'])
+def test_malformed_file_reports_error(tmp_path, capsys, content):
+    (tmp_path / "tasks.json").write_text(content)
+    assert run(tmp_path, "done", "999") == 1
+    err = capsys.readouterr().err
+    assert err.startswith("error: ") and "tasks file" in err
