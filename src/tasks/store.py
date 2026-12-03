@@ -4,9 +4,14 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import tempfile
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
+from typing import Any
+
+_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 @dataclass
@@ -14,21 +19,53 @@ class Task:
     id: int
     text: str
     done: bool = False
+    due: date | None = None
+
+
+def parse_due(value: str) -> date:
+    """Parse a strict ``YYYY-MM-DD`` date. Raises ValueError otherwise."""
+    if not _DATE_RE.fullmatch(value):
+        raise ValueError(f"expected a date as YYYY-MM-DD, got {value!r}")
+    return date.fromisoformat(value)
+
+
+def _from_json(item: dict[str, Any]) -> Task:
+    raw_due = item.get("due")  # missing in files written before due dates existed
+    due = None
+    if raw_due is not None:
+        try:
+            due = parse_due(raw_due) if isinstance(raw_due, str) else None
+        except ValueError:
+            pass
+        if due is None:
+            msg = f"task {item.get('id')} has invalid due date {raw_due!r}"
+            raise ValueError(msg)
+    return Task(id=item["id"], text=item["text"], done=item.get("done", False), due=due)
+
+
+def _to_json(task: Task) -> dict[str, Any]:
+    data: dict[str, Any] = {"id": task.id, "text": task.text, "done": task.done}
+    if task.due is not None:
+        data["due"] = task.due.isoformat()
+    return data
 
 
 def load(path: Path) -> list[Task]:
-    """Return all tasks in ``path``, or an empty list if it does not exist."""
+    """Return all tasks in ``path``, or an empty list if it does not exist.
+
+    Raises ValueError if a task has a ``due`` value that is not a valid date.
+    """
     try:
         raw = json.loads(Path(path).read_text(encoding="utf-8"))
     except FileNotFoundError:
         return []
-    return [Task(**item) for item in raw]
+    return [_from_json(item) for item in raw]
 
 
 def save(path: Path, tasks: list[Task]) -> None:
     """Write ``tasks`` to ``path`` atomically."""
     path = Path(path)
-    data = json.dumps([asdict(t) for t in tasks], indent=2) + "\n"
+    data = json.dumps([_to_json(t) for t in tasks], indent=2) + "\n"
     fd, tmp = tempfile.mkstemp(dir=path.parent or ".", prefix=".tasks-", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
@@ -39,10 +76,10 @@ def save(path: Path, tasks: list[Task]) -> None:
         raise
 
 
-def add(path: Path, text: str) -> Task:
+def add(path: Path, text: str, due: date | None = None) -> Task:
     """Append a new task and return it. Ids are never reused."""
     tasks = load(path)
-    task = Task(id=max((t.id for t in tasks), default=0) + 1, text=text)
+    task = Task(id=max((t.id for t in tasks), default=0) + 1, text=text, due=due)
     tasks.append(task)
     save(path, tasks)
     return task
@@ -57,3 +94,8 @@ def complete(path: Path, task_id: int) -> Task:
             save(path, tasks)
             return task
     raise KeyError(task_id)
+
+
+def overdue(path: Path, today: date) -> list[Task]:
+    """Return incomplete tasks due before ``today``. Tasks due today are not overdue."""
+    return [t for t in load(path) if not t.done and t.due is not None and t.due < today]
