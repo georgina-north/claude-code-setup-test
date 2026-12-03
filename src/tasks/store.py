@@ -29,7 +29,17 @@ def parse_due(value: str) -> date:
     return date.fromisoformat(value)
 
 
-def _from_json(item: dict[str, Any]) -> Task:
+def _from_json(item: Any) -> Task:
+    if not isinstance(item, dict):
+        raise ValueError(f"invalid tasks file: expected a task object, got {item!r}")
+    task_id, text, done = item.get("id"), item.get("text"), item.get("done", False)
+    # bool is a subclass of int, so exclude it explicitly
+    if not isinstance(task_id, int) or isinstance(task_id, bool):
+        raise ValueError(f"invalid tasks file: task has invalid id {task_id!r}")
+    if not isinstance(text, str):
+        raise ValueError(f"invalid tasks file: task {task_id} has invalid text")
+    if not isinstance(done, bool):
+        raise ValueError(f"invalid tasks file: task {task_id} has invalid done")
     raw_due = item.get("due")  # missing in files written before due dates existed
     due = None
     if raw_due is not None:
@@ -38,9 +48,9 @@ def _from_json(item: dict[str, Any]) -> Task:
         except ValueError:
             pass
         if due is None:
-            msg = f"task {item.get('id')} has invalid due date {raw_due!r}"
+            msg = f"invalid tasks file: task {task_id} has invalid due date {raw_due!r}"
             raise ValueError(msg)
-    return Task(id=item["id"], text=item["text"], done=item.get("done", False), due=due)
+    return Task(id=task_id, text=text, done=done, due=due)
 
 
 def _to_json(task: Task) -> dict[str, Any]:
@@ -53,12 +63,15 @@ def _to_json(task: Task) -> dict[str, Any]:
 def load(path: Path) -> list[Task]:
     """Return all tasks in ``path``, or an empty list if it does not exist.
 
-    Raises ValueError if a task has a ``due`` value that is not a valid date.
+    Raises ValueError if the file is not valid JSON, is not a list of task
+    objects, or a task has a missing or mistyped field or an invalid ``due``.
     """
     try:
         raw = json.loads(Path(path).read_text(encoding="utf-8"))
     except FileNotFoundError:
         return []
+    if not isinstance(raw, list):
+        raise ValueError(f"invalid tasks file: expected a list, got {raw!r}")
     return [_from_json(item) for item in raw]
 
 

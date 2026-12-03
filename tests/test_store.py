@@ -102,3 +102,22 @@ def test_overdue(tmp_path):
 
 def test_overdue_missing_file(tmp_path):
     assert store.overdue(tmp_path / "tasks.json", date(2026, 12, 3)) == []
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "null",
+        '{"a": 1}',
+        "[1, 2]",
+        '[{"text": "no id"}]',
+        '[{"id": "1", "text": "string id"}]',
+        '[{"id": 1}]',
+        '[{"id": 1, "text": "x", "done": "yes"}]',
+    ],
+)
+def test_malformed_file_raises_value_error(tmp_path, content):
+    path = tmp_path / "tasks.json"
+    path.write_text(content)
+    with pytest.raises(ValueError, match="tasks file"):
+        store.load(path)
